@@ -46,9 +46,10 @@ func eq(a: Variant, b: Variant, msg: String) -> void:
 		print("        ! %s (got %s, expected %s)" % [msg, str(a), str(b)])
 
 func _quiet(state: Dictionary) -> Dictionary:
-	## Turn off events and the rival AI so a test checks one rule at a time.
+	## Turn off events, the rival AI and automation so a test checks one rule at a time.
 	state["flags"]["ai_enabled"] = false
 	state["flags"]["event_week"] = 99999
+	state["policy"]["enabled"] = false
 	return state
 
 func _find_job_outcome(seed_from: int, job_id: String, crew: Array, did: String, want_success: bool) -> Dictionary:
@@ -94,6 +95,14 @@ func _register_tests() -> void:
 	test("opinion changes from events are clamped to -100..100 and leave a memory", _t_opinion)
 	test("save and load round trip keeps the world intact and playable", _t_save_load)
 	test("long run stays stable: 80 ticks with mixed orders, heat and prices in bounds", _t_long_run)
+	test("win ending: holding all 8 districts wins the game", _t_win_ending)
+	test("lose ending: no money and no crew left loses the game", _t_lose_ending)
+	test("data/rules.json loads: 4 default rules, all on, with editable fields", _t_rules_data)
+	test("default automation runs a game with no input and money and heat stay sensible", _t_auto_default_run)
+	test("automation thresholds trigger the right action", _t_auto_thresholds)
+	test("a switched-off rule does nothing", _t_auto_off)
+	test("automated actions produce one report line each with the rule and reason", _t_auto_report_lines)
+	test("old saves without a policy get the default rules on load", _t_auto_old_save)
 	test("a tick is fast (well under 100 ms per tick)", _t_speed)
 
 func _t_data_loads() -> void:
@@ -438,6 +447,300 @@ func _t_long_run() -> void:
 			ok(float(dd["price"][p]) >= 35.0 and float(dd["price"][p]) <= 160.0, "price in bounds")
 	eq(int(st["week"]), 81, "80 ticks took the week from 1 to 81")
 	ok(int(st["money"]["player"]) > -100000 and int(st["money"]["rival"]) > 0, "money is sane")
+
+func _t_win_ending() -> void:
+	var st := _quiet(Sim.new_game(15))
+	eq(Sim.game_result(st), Sim.RESULT_PLAYING, "a new game is still running")
+	st["districts"]["little_marrow"]["control"] = "player"
+	eq(Sim.game_result(st), Sim.RESULT_PLAYING, "one district is not a win")
+	for did in st["districts"].keys():
+		st["districts"][did]["control"] = "player"
+	eq(Sim.game_result(st), Sim.RESULT_WIN, "holding all 8 districts is a win")
+	var report := Sim.tick(st)
+	eq(report["result"], Sim.RESULT_WIN, "the tick report carries the result")
+	eq(Sim.game_result(st), Sim.RESULT_WIN, "the win stays after the town reacts")
+	# Win through a real tick: hold seven, take the last with a protection job.
+	var found := false
+	for s in range(1, 120):
+		var t := _quiet(Sim.new_game(s))
+		for did in t["districts"].keys():
+			t["districts"][did]["control"] = "player" if did != "galewick" else ""
+		var r := Sim.start_action(t, "protection", "galewick", ["c_dov", "c_rook", "c_mara"])
+		if not r["ok"]:
+			continue
+		for i in range(4):
+			if Sim.game_result(t) != Sim.RESULT_PLAYING:
+				break
+			Sim.tick(t)
+		if Sim.game_result(t) == Sim.RESULT_WIN:
+			found = true
+			break
+	ok(found, "taking the last district with a job ends the game as a win")
+
+func _t_lose_ending() -> void:
+	var st := _quiet(Sim.new_game(16))
+	eq(Sim.game_result(st), Sim.RESULT_PLAYING, "a new game is still running")
+	st["money"]["player"] = 0
+	eq(Sim.game_result(st), Sim.RESULT_PLAYING, "no money alone is not a loss")
+	for cid in st["characters"].keys():
+		if st["characters"][cid]["faction"] == "player":
+			st["characters"][cid]["status"] = "jailed"
+			st["characters"][cid]["busy_weeks"] = 4
+	eq(Sim.game_result(st), Sim.RESULT_LOSE, "no money and every player in jail is a loss")
+	st["characters"]["c_rook"]["status"] = "free"
+	st["characters"]["c_rook"]["busy_weeks"] = 0
+	eq(Sim.game_result(st), Sim.RESULT_PLAYING, "one free crew member keeps the game alive")
+	# Injured crew come back, so they still count as crew left.
+	var st2 := _quiet(Sim.new_game(17))
+	st2["money"]["player"] = -50
+	for cid in st2["characters"].keys():
+		if st2["characters"][cid]["faction"] == "player":
+			st2["characters"][cid]["status"] = "jailed"
+			st2["characters"][cid]["busy_weeks"] = 4
+	st2["characters"]["c_petra"]["status"] = "injured"
+	st2["characters"]["c_petra"]["busy_weeks"] = 1
+	eq(Sim.crew_left(st2), 1, "an injured character is still crew")
+	eq(Sim.game_result(st2), Sim.RESULT_PLAYING, "an injured character keeps the game alive")
+	st2["characters"]["c_petra"]["status"] = "jailed"
+	st2["characters"]["c_petra"]["busy_weeks"] = 4
+	eq(Sim.game_result(st2), Sim.RESULT_LOSE, "negative money and no crew left is a loss")
+	eq(Sim.tick(st2)["result"], Sim.RESULT_LOSE, "the tick report carries the loss")
+
+func _t_rules_data() -> void:
+	var defs: Array = Sim.data()["rules"]["rules"]
+	eq(defs.size(), 4, "rule count")
+	for def in defs:
+		for k in ["id", "name", "desc", "kind", "enabled", "fields"]:
+			ok(def.has(k), "rule %s has %s" % [str(def.get("id", "?")), k])
+		ok(def["fields"].size() >= 1, "rule %s has editable fields" % str(def["id"]))
+	var st := Sim.new_game(1)
+	ok(Sim.policy_is_on(st), "automation is on at the start")
+	eq(Sim.active_rule_count(st), 4, "all default rules are on at the start")
+	for def in defs:
+		ok(Sim.rule_is_on(st, def), "rule %s on by default" % str(def["id"]))
+
+func _t_auto_default_run() -> void:
+	var weeks_ok := 0
+	for seeded in [3, 11, 23, 37]:
+		var st := Sim.new_game(seeded)
+		var lines := 0
+		var player_jobs := 0
+		for i in range(12):
+			tick_auto(st)  # no player input at all
+			if st["last_report"].has("automation"):
+				lines += st["last_report"]["automation"].size()
+		for job in st["jobs"]:
+			if job["faction"] == "player":
+				player_jobs += 1
+		var money := int(st["money"]["player"])
+		var held := Sim.districts_held(st, "player")
+		ok(money > 0 and money < 100000, "seed %d: money is sensible (%d)" % [seeded, money])
+		ok(held >= 1, "seed %d: automation took at least one district (holds %d)" % [seeded, held])
+		ok(lines >= 3, "seed %d: automation reported several actions (%d lines)" % [seeded, lines])
+		var heat_ok := true
+		for did in st["districts"].keys():
+			var dd: Dictionary = st["districts"][did]
+			for layer in ["city", "state", "national"]:
+				var v := float(dd["heat"][layer])
+				if v < 0.0 or v > 100.0:
+					heat_ok = false
+		ok(heat_ok, "seed %d: heat stays in 0..100" % seeded)
+		ok(int(st["week"]) == 13, "seed %d: 12 ticks passed" % seeded)
+		if money > 0 and held >= 1 and lines >= 3 and heat_ok:
+			weeks_ok += 1
+	eq(weeks_ok, 4, "all four idle runs stayed sensible")
+
+func tick_auto(state: Dictionary) -> Dictionary:
+	## One tick with no player input. Unanswered event cards take option one.
+	return Sim.tick(state)
+
+func _auto_only(st: Dictionary, ids: Array) -> Dictionary:
+	## Turn off events, rival AI and every rule except the listed ones.
+	st["flags"]["ai_enabled"] = false
+	st["flags"]["event_week"] = 99999
+	st["policy"]["enabled"] = true
+	for def in Sim.data()["rules"]["rules"]:
+		st["policy"]["rules"][str(def["id"])]["enabled"] = ids.has(str(def["id"]))
+	return st
+
+func _has_line(lines: Array, prefix: String) -> bool:
+	for l in lines:
+		if str(l).begins_with(prefix):
+			return true
+	return false
+
+func _t_auto_thresholds() -> void:
+	# Lie low fires above the heat threshold and stays quiet below it.
+	var hot := _auto_only(Sim.new_game(41), ["lie_low"])
+	hot["districts"]["galewick"]["control"] = "player"
+	hot["districts"]["galewick"]["heat"] = {"city": 70.0, "state": 10.0, "national": 0.0}
+	var rep := Sim.tick(hot)
+	ok(_has_line(rep["automation"], "Rule: Lie low. Heat in Galewick is"), "lie low line names the rule, district and heat: %s" % str(rep["automation"]))
+	ok(str(rep["automation"][0]).ends_with(" rested."), "lie low line says who rested")
+	ok(float(hot["districts"]["galewick"]["heat"]["city"]) < 62.0, "lie low cooled the hot district")
+	var cool := _auto_only(Sim.new_game(41), ["lie_low"])
+	cool["districts"]["galewick"]["control"] = "player"
+	cool["districts"]["galewick"]["heat"] = {"city": 30.0, "state": 10.0, "national": 0.0}
+	var rep2 := Sim.tick(cool)
+	ok(not _has_line(rep2["automation"], "Rule: Lie low."), "lie low stays quiet below the threshold")
+	# Raise the threshold in the policy and the same hot district no longer rests.
+	var raised := _auto_only(Sim.new_game(41), ["lie_low"])
+	raised["districts"]["galewick"]["control"] = "player"
+	raised["districts"]["galewick"]["heat"] = {"city": 70.0, "state": 10.0, "national": 0.0}
+	raised["policy"]["rules"]["lie_low"]["heat_threshold"] = 80.0
+	ok(not _has_line(Sim.tick(raised)["automation"], "Rule: Lie low."), "an edited heat threshold is used")
+
+	# Expand fires when funds are above the line; lower funds stay put.
+	var rich := _auto_only(Sim.new_game(42), ["expand"])
+	var rep3 := Sim.tick(rich)
+	ok(_has_line(rep3["automation"], "Rule: Expand. Funds are $"), "expand line names the rule and funds")
+	var expander := false
+	for job in rich["jobs"]:
+		if job["faction"] == "player" and job["job"] == "expand":
+			expander = true
+	ok(expander, "expand rule queued an expand job for the player")
+	ok(str(rich["jobs"][0]["district"]) != "little_marrow", "expand rule does not take the Vasko district")
+	ok(str(rich["districts"][str(rich["jobs"][0]["district"])]["control"]) == "", "expand rule targets an open district")
+	var poor := _auto_only(Sim.new_game(42), ["expand"])
+	poor["money"]["player"] = 100
+	var rep4 := Sim.tick(poor)
+	ok(not _has_line(rep4["automation"], "Rule: Expand."), "expand stays quiet below the money line")
+	var empty_jobs := 0
+	for job in poor["jobs"]:
+		if job["faction"] == "player":
+			empty_jobs += 1
+	eq(empty_jobs, 0, "no job started below the money line")
+
+	# Hold cash stops a spend when money is below the floor but above the expand line.
+	var hold := _auto_only(Sim.new_game(42), ["expand", "hold_cash"])
+	hold["money"]["player"] = 900
+	hold["policy"]["rules"]["expand"]["min_money"] = 500
+	hold["policy"]["rules"]["hold_cash"]["floor"] = 1200
+	var rep5 := Sim.tick(hold)
+	ok(_has_line(rep5["automation"], "Rule: Hold cash. Funds are $900, below the $1200 floor"), "hold cash line explains the block: %s" % str(rep5["automation"]))
+	ok(not _has_line(rep5["automation"], "Rule: Expand."), "expand is blocked by hold cash")
+	var held_jobs := 0
+	for job in hold["jobs"]:
+		if job["faction"] == "player":
+			held_jobs += 1
+	eq(held_jobs, 0, "no expand job started while cash is held")
+	# Turn the floor down and expand runs again.
+	var hold2 := _auto_only(Sim.new_game(42), ["expand", "hold_cash"])
+	hold2["money"]["player"] = 900
+	hold2["policy"]["rules"]["expand"]["min_money"] = 500
+	hold2["policy"]["rules"]["hold_cash"]["floor"] = 300
+	ok(_has_line(Sim.tick(hold2)["automation"], "Rule: Expand."), "expand runs once money is above the floor")
+
+	# Job rule: payout and chance thresholds decide who works.
+	var work := _auto_only(Sim.new_game(43), ["jobs"])
+	var rep6 := Sim.tick(work)
+	ok(_has_line(rep6["automation"], "Rule: Work jobs."), "job rule reports its picks")
+	var player_started := 0
+	for job in work["jobs"]:
+		if job["faction"] == "player":
+			player_started += 1
+	ok(player_started >= 3, "job rule put several free characters to work (got %d)" % player_started)
+	var picky := _auto_only(Sim.new_game(43), ["jobs"])
+	picky["policy"]["rules"]["jobs"]["min_payout"] = 9000
+	var rep7 := Sim.tick(picky)
+	ok(not _has_line(rep7["automation"], "Rule: Work jobs."), "a high payout threshold stops low-paying picks")
+	var none := 0
+	for job in picky["jobs"]:
+		if job["faction"] == "player":
+			none += 1
+	eq(none, 0, "no jobs above the payout threshold")
+	var picky2 := _auto_only(Sim.new_game(43), ["jobs"])
+	picky2["policy"]["rules"]["jobs"]["min_chance"] = 0.99
+	ok(not _has_line(Sim.tick(picky2)["automation"], "Rule: Work jobs."), "a very high chance threshold stops picks")
+
+func _t_auto_off() -> void:
+	# Master switch off: no automated orders and no report lines.
+	var st := Sim.new_game(51)
+	st["flags"]["ai_enabled"] = false
+	st["flags"]["event_week"] = 99999
+	st["policy"]["enabled"] = false
+	for i in range(4):
+		var rep := Sim.tick(st)
+		eq(rep["automation"].size(), 0, "no automation lines when automation is off")
+		eq(st["jobs"].size(), 0, "no jobs started when automation is off")
+		ok(not _has_line(rep["automation"], "Rule:"), "no rule lines when automation is off")
+	eq(int(st["money"]["player"]), 5000, "money unchanged with automation off and no orders")
+	# A switched-off rule does nothing even when its threshold is met.
+	var st2 := _auto_only(Sim.new_game(51), [])
+	st2["districts"]["galewick"]["control"] = "player"
+	st2["districts"]["galewick"]["heat"] = {"city": 80.0, "state": 10.0, "national": 0.0}
+	var rep2 := Sim.tick(st2)
+	eq(rep2["automation"].size(), 0, "lone off rules report nothing")
+	ok(float(st2["districts"]["galewick"]["heat"]["city"]) > 70.0, "heat was not cooled by an off rule")
+	# Turn just the job rule off: lie low still works, jobs do not.
+	var st3 := _auto_only(Sim.new_game(51), ["lie_low"])
+	st3["districts"]["galewick"]["control"] = "player"
+	st3["districts"]["galewick"]["heat"] = {"city": 80.0, "state": 10.0, "national": 0.0}
+	var rep3 := Sim.tick(st3)
+	ok(_has_line(rep3["automation"], "Rule: Lie low."), "the on rule still fires")
+	ok(not _has_line(rep3["automation"], "Rule: Work jobs."), "the off job rule does not fire")
+	var only_resters := true
+	for job in st3["jobs"]:
+		if job["faction"] == "player":
+			only_resters = false
+	ok(only_resters, "no player jobs from a switched-off job rule")
+
+func _t_auto_report_lines() -> void:
+	# Everything the default rules do in one busy week is reported, one line each.
+	var st := Sim.new_game(61)
+	st["flags"]["ai_enabled"] = false
+	st["flags"]["event_week"] = 99999
+	st["districts"]["galewick"]["control"] = "player"
+	st["districts"]["galewick"]["heat"] = {"city": 75.0, "state": 10.0, "national": 0.0}
+	var rep := Sim.tick(st)
+	var lines: Array = rep["automation"]
+	ok(lines.size() >= 3, "several automated actions reported (got %d)" % lines.size())
+	var player_actions := 0
+	for job in st["jobs"]:
+		if job["faction"] == "player":
+			player_actions += 1
+	ok(lines.size() >= player_actions, "at least one line per automated action (%d lines, %d actions)" % [lines.size(), player_actions])
+	var rule_names := []
+	for def in Sim.data()["rules"]["rules"]:
+		rule_names.append(str(def["name"]))
+	for l in lines:
+		var line := str(l)
+		ok(line.begins_with("Rule: "), "line starts with the rule: %s" % line)
+		var matched := false
+		for rn in rule_names:
+			if line.begins_with("Rule: %s." % rn):
+				matched = true
+		ok(matched, "line names a known rule: %s" % line)
+		ok(line.length() > 20, "line gives a reason: %s" % line)
+	ok(_has_line(lines, "Rule: Lie low."), "the lie low action has a line")
+	ok(_has_line(lines, "Rule: Work jobs."), "the job actions have lines")
+	# The report lines are saved with the state and survive JSON.
+	var loaded := Sim.from_json(Sim.to_json(st))
+	ok(not loaded.is_empty() and loaded["last_report"].has("automation"), "automation report is saved")
+
+func _t_auto_old_save() -> void:
+	var st := _quiet(Sim.new_game(71))
+	st.erase("policy")
+	var loaded := Sim.from_json(Sim.to_json(st))
+	ok(loaded.has("policy"), "old save gets a policy block")
+	ok(Sim.policy_is_on(loaded), "old save gets automation on")
+	eq(Sim.active_rule_count(loaded), 4, "old save gets all default rules on")
+	# A save from this version keeps the player's edits.
+	st = Sim.new_game(71)
+	st["policy"]["rules"]["lie_low"]["enabled"] = false
+	st["policy"]["rules"]["lie_low"]["heat_threshold"] = 85.0
+	st["policy"]["rules"]["jobs"]["min_payout"] = 1500.0
+	var loaded2 := Sim.from_json(Sim.to_json(st))
+	var lie_def: Dictionary = Sim.data()["rules"]["rules"][0]
+	ok(not Sim.rule_is_on(loaded2, lie_def), "a switched-off rule stays off after load")
+	eq(float(Sim.rule_value(loaded2, lie_def, "heat_threshold")), 85.0, "an edited threshold survives save and load")
+	var jobs_def: Dictionary = Sim.data()["rules"]["rules"][3]
+	eq(float(Sim.rule_value(loaded2, jobs_def, "min_payout")), 1500.0, "an edited payout floor survives save and load")
+	# New rules added to the data file show up in old saves with default values.
+	var partial := Sim.new_game(71)
+	partial["policy"]["rules"].erase("expand")
+	var loaded3 := Sim.from_json(Sim.to_json(partial))
+	ok(loaded3["policy"]["rules"].has("expand"), "missing rule is filled from data")
 
 func _t_speed() -> void:
 	var st := Sim.new_game(7)

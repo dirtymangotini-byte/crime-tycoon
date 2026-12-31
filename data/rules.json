@@ -1,0 +1,51 @@
+{
+  "rules": [
+    {
+      "id": "lie_low",
+      "name": "Lie low",
+      "desc": "When the hottest district you hold is too hot, one free family member rests and cools it.",
+      "kind": "lie_low",
+      "enabled": true,
+      "heat_threshold": 60,
+      "fields": [
+        {"key": "heat_threshold", "label": "Heat above", "min": 10, "max": 100, "step": 5, "fmt": "number"}
+      ]
+    },
+    {
+      "id": "hold_cash",
+      "name": "Hold cash",
+      "desc": "When family funds are below the floor, the family starts no action that costs money.",
+      "kind": "hold_cash",
+      "enabled": true,
+      "floor": 1200,
+      "fields": [
+        {"key": "floor", "label": "Cash floor", "min": 0, "max": 20000, "step": 500, "fmt": "money"}
+      ]
+    },
+    {
+      "id": "expand",
+      "name": "Expand",
+      "desc": "When funds are above the line, two free family members move on the coolest open district.",
+      "kind": "expand",
+      "enabled": true,
+      "min_money": 2200,
+      "job": "expand",
+      "fields": [
+        {"key": "min_money", "label": "Expand above", "min": 0, "max": 20000, "step": 500, "fmt": "money"}
+      ]
+    },
+    {
+      "id": "jobs",
+      "name": "Work jobs",
+      "desc": "Each free family member takes the job with the best expected payout they can do. Jobs that cost money and jobs on Vasko districts are left to you.",
+      "kind": "job",
+      "enabled": true,
+      "min_payout": 600,
+      "min_chance": 0.5,
+      "fields": [
+        {"key": "min_payout", "label": "Expected payout above", "min": 0, "max": 5000, "step": 100, "fmt": "money"},
+        {"key": "min_chance", "label": "Chance above", "min": 5, "max": 95, "step": 0.05, "fmt": "percent"}
+      ]
+    }
+  ]
+}

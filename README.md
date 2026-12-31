@@ -4,9 +4,16 @@ A management game about a criminal family in Port Vellich, an invented city. You
 
 **Play in a phone browser:** https://dirtymangotini-byte.github.io/crime-tycoon/
 
-Current version: **0.1.0** (first playable). See [CHANGELOG.md](CHANGELOG.md) and the approved design in [docs/design.md](docs/design.md) (v0.1 covers sections 1 to 4, 5.1, 5.3, 5.6, 5.8, 6, 7, 8 and 9).
+Current version: **0.2.0** (rule-based automation and win/lose endings). See [CHANGELOG.md](CHANGELOG.md) and the approved design in [docs/design.md](docs/design.md).
 
 Everything in the game is invented: city, districts, families and people. No real places or real people.
+
+## What v0.2 does
+
+- **Endings**: hold all 8 districts to win. Lose when the family has no money and every family member is in jail. The card has a New Game button.
+- **Automation rules** (`data/rules.json`): lie low when heat is high, hold cash below a floor, expand when funds are above a line, and put free family members on the best-paying job they can do. All four are on by default, so weeks run without the player giving orders.
+- **Rules tab**: turn the whole automation or one rule on and off, and change each threshold with large -/+ buttons. A gold AUTOMATION bar under the tabs shows the state on every screen and opens the rules with one tap.
+- **Automation report**: each automatic action writes one line into the weekly paper ("Rule: Lie low. Heat in Galewick is 63, so Mara rested.").
 
 ## What v0.1 does
 
@@ -40,12 +47,13 @@ data/                  Game content as plain JSON. Edit these to add content.
   city.json            City, districts, products, base prices, racket income
   characters.json      Families and characters (skills, traits, opinion, ...)
   jobs.json            Jobs and instant actions (duration, skills, payout, heat, risk)
+  rules.json           Automation rules: switches, thresholds and their editable fields
   traits.json          Trait effects and descriptions
   events.json          Event cards, choices and effects
 sim/sim.gd             Simulation core: plain data + static functions, no UI code
-ui/main.gd             Playable UI built in GDScript (city, family, actions, paper, events)
+ui/main.gd             Playable UI built in GDScript (city, family, actions, paper, rules, events)
 ui/main.tscn           Main scene
-tests/run_tests.gd     Headless unit tests for the simulation (24 tests)
+tests/run_tests.gd     Headless unit tests for the simulation (32 tests)
 tools/balance.gd       Balance helper: prints how fast the rival grows in an idle world
 tools/ui_probe.gd      Developer probe for the UI scene (not part of the game)
 docs/test-run.txt      Output of the last headless test run
@@ -58,6 +66,7 @@ docs/test-run.txt      Output of the last headless test run
 - **New job**: add an entry to `data/jobs.json`. `required` holds skill weights, `difficulty` is the crew power needed for even odds, `product` ties the payout to a district price, `claim` makes success take the district, `heat_relief` cools heat instead of adding it.
 - **New event**: add an entry to `data/events.json` with `weight`, `min_week` and `choices`. Choice `effects` support `money`, `rival_money`, `heat_all`, `heat_hot`, `heat_own`, `opinion` and `skill`.
 - **New trait**: add an entry to `data/traits.json`. Keys: `success`, `tag_success`, `payout`, `heat`, `injury`, `arrest`.
+- **New automation rule**: add an entry to `data/rules.json` with `id`, `name`, `desc`, `kind`, `enabled` and `fields`. `fields` lists the editable thresholds (key, label, min, max, step, fmt). The UI builds the switches and buttons from this list. New kinds need a branch in `apply_policy` in `sim/sim.gd`. A job with `"auto": false` in `data/jobs.json` is left out of the Work jobs rule (used by Expand).
 
 ## Run, test and export
 
@@ -86,6 +95,6 @@ The web export is single-threaded (`variant/thread_support=false`), so it runs o
 - `.github/workflows/ci.yml` runs the headless simulation tests on every push and pull request.
 - `.github/workflows/pages.yml` runs the tests, exports the web build and deploys it to GitHub Pages (`https://dirtymangotini-byte.github.io/crime-tycoon/`).
 
-## Not in v0.1
+## Not in v0.2
 
 Windows `.exe` release, sound, titles and seats, secrets and plots, politics and elections, family tree and succession, full crime list and difficulty settings come in later milestones.

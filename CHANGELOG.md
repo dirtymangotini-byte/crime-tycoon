@@ -2,6 +2,21 @@
 
 All notable changes to Crime Tycoon are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-31
+
+Rule-based automation so the weeks can run without the player giving orders every tick.
+
+### Added
+
+- Win and lose endings. Win when the Callow family holds all 8 districts. Lose when the family has no money and every family member is in jail. Both show a full-screen card with a New Game button. The rules live in `sim/sim.gd`; the weekly report carries a `result` field.
+- Automation rules in `data/rules.json`: lie low when heat is high, hold cash below a floor, expand when funds are above a line, and put each free family member on the best-paying job they can do. Each rule has a switch and editable thresholds.
+- Default rule set is on from the start, so a new game does not stall when the player does nothing.
+- The rule engine (`apply_policy` in `sim/sim.gd`) runs at the end of each tick. Automatic orders never spend money while cash is held, never take a Vasko district, and never use the Expand job outside the Expand rule.
+- One short report line per automated action, with the rule name and the reason (for example "Rule: Lie low. Heat in Galewick is 63, so Mara rested."). Lines appear in a new Automation section of the weekly paper.
+- Rules tab in the UI: master switch, one switch per rule and large -/+ buttons for each threshold. A gold AUTOMATION ON bar sits under the tabs on every screen and opens the rules with one tap.
+- Old saves without a policy get the default rules on load. Rules and thresholds are saved with the game.
+- Headless tests for the endings and for automation: 32 tests in total (was 24).
+
 ## [0.1.0] - 2026-12-31
 
 First playable. The weekly loop works end to end in a phone browser.

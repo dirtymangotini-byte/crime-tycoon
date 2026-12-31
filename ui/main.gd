@@ -16,8 +16,8 @@ const RED := Color("#e05555")
 const GREEN := Color("#5fbf7f")
 const SAVE_PATH := "user://crime_tycoon_save.json"
 
-const TABS := ["city", "family", "actions", "paper"]
-const TAB_NAMES := {"city": "City", "family": "Family", "actions": "Actions", "paper": "Paper"}
+const TABS := ["city", "family", "actions", "paper", "rules"]
+const TAB_NAMES := {"city": "City", "family": "Family", "actions": "Actions", "paper": "Paper", "rules": "Rules"}
 
 var state: Dictionary = {}
 var tab := "city"
@@ -41,9 +41,13 @@ var _scroll: ScrollContainer
 var _content: VBoxContainer
 var _speed_btns: Dictionary = {}
 var _tab_btns: Dictionary = {}
+var _auto_btn: Button
 var _overlay: Control
 var _event_box: VBoxContainer
 var _start_btn: Button
+var _result_overlay: Control
+var _result_box: VBoxContainer
+var _result_shown := ""
 
 # ---------------------------------------------------------------------------
 # Setup
@@ -124,14 +128,20 @@ func _build_root() -> void:
 
 	# --- Tabs ---
 	var tab_row := HBoxContainer.new()
-	tab_row.add_theme_constant_override("separation", 6)
+	tab_row.add_theme_constant_override("separation", 4)
 	root_box.add_child(tab_row)
 	for t in TABS:
-		var b := _btn(TAB_NAMES[t], 20, 56)
+		var b := _btn(TAB_NAMES[t], 17, 56)
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_style_btn(b, PANEL2, LINE, MUTED, 2, 10, 3)
 		b.pressed.connect(_on_tab.bind(t))
 		tab_row.add_child(b)
 		_tab_btns[t] = b
+
+	# --- Automation status: always visible, taps through to the rules ---
+	_auto_btn = _btn("AUTOMATION ON", 18, 46)
+	_auto_btn.pressed.connect(_on_tab.bind("rules"))
+	root_box.add_child(_auto_btn)
 
 	_toast_lbl = _wrap("", 18, GREEN)
 	_toast_lbl.custom_minimum_size = Vector2(0, 24)
@@ -177,11 +187,33 @@ func _build_root() -> void:
 	_event_box.add_theme_constant_override("separation", 12)
 	card.add_child(_event_box)
 
+	# --- Win / lose overlay ---
+	_result_overlay = Control.new()
+	_result_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_result_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_result_overlay.visible = false
+	add_child(_result_overlay)
+	var rdim := ColorRect.new()
+	rdim.color = Color(0.02, 0.03, 0.04, 0.90)
+	rdim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_result_overlay.add_child(rdim)
+	var rcenter := CenterContainer.new()
+	rcenter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_result_overlay.add_child(rcenter)
+	var rcard := PanelContainer.new()
+	rcard.add_theme_stylebox_override("panel", _sb(PANEL, GOLD, 2, 14))
+	rcard.custom_minimum_size = Vector2(620, 0)
+	rcard.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	rcenter.add_child(rcard)
+	_result_box = VBoxContainer.new()
+	_result_box.add_theme_constant_override("separation", 12)
+	rcard.add_child(_result_box)
+
 # ---------------------------------------------------------------------------
 # Small UI helpers
 # ---------------------------------------------------------------------------
 
-func _sb(bg: Color, border: Color, border_w: int = 0, radius: int = 10) -> StyleBoxFlat:
+func _sb(bg: Color, border: Color, border_w: int = 0, radius: int = 10, pad: int = 12) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = bg
 	s.border_color = border
@@ -193,8 +225,8 @@ func _sb(bg: Color, border: Color, border_w: int = 0, radius: int = 10) -> Style
 	s.corner_radius_top_right = radius
 	s.corner_radius_bottom_left = radius
 	s.corner_radius_bottom_right = radius
-	s.content_margin_left = 12
-	s.content_margin_right = 12
+	s.content_margin_left = pad
+	s.content_margin_right = pad
 	s.content_margin_top = 8
 	s.content_margin_bottom = 8
 	return s
@@ -213,12 +245,12 @@ func _wrap(text: String, size: int, color: Color) -> Label:
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return l
 
-func _style_btn(b: Button, bg: Color, border: Color, fg: Color, border_w: int = 2, radius: int = 10) -> void:
-	b.add_theme_stylebox_override("normal", _sb(bg, border, border_w, radius))
-	b.add_theme_stylebox_override("hover", _sb(bg.lightened(0.08), border, border_w, radius))
-	b.add_theme_stylebox_override("pressed", _sb(bg.darkened(0.12), border, border_w, radius))
-	b.add_theme_stylebox_override("disabled", _sb(bg.darkened(0.35), LINE.darkened(0.2), border_w, radius))
-	b.add_theme_stylebox_override("focus", _sb(bg, border, border_w, radius))
+func _style_btn(b: Button, bg: Color, border: Color, fg: Color, border_w: int = 2, radius: int = 10, pad: int = 12) -> void:
+	b.add_theme_stylebox_override("normal", _sb(bg, border, border_w, radius, pad))
+	b.add_theme_stylebox_override("hover", _sb(bg.lightened(0.08), border, border_w, radius, pad))
+	b.add_theme_stylebox_override("pressed", _sb(bg.darkened(0.12), border, border_w, radius, pad))
+	b.add_theme_stylebox_override("disabled", _sb(bg.darkened(0.35), LINE.darkened(0.2), border_w, radius, pad))
+	b.add_theme_stylebox_override("focus", _sb(bg, border, border_w, radius, pad))
 	b.add_theme_color_override("font_color", fg)
 	b.add_theme_color_override("font_hover_color", fg)
 	b.add_theme_color_override("font_pressed_color", fg)
@@ -285,7 +317,7 @@ func _char_names(ids: Array) -> String:
 # ---------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
-	if state.is_empty() or _overlay.visible or speed == 0:
+	if state.is_empty() or _overlay.visible or _result_overlay.visible or speed == 0:
 		return
 	var interval := 2.2 if speed == 1 else 0.6
 	_timer += delta
@@ -295,6 +327,10 @@ func _process(delta: float) -> void:
 
 func _do_tick() -> void:
 	Sim.tick(state)
+	if Sim.game_result(state) != Sim.RESULT_PLAYING:
+		_check_result()
+		refresh()
+		return
 	if state["pending_event"] != null:
 		_open_event()
 	refresh()
@@ -324,6 +360,8 @@ func refresh() -> void:
 			_build_actions()
 		"paper":
 			_build_paper()
+		"rules":
+			_build_rules()
 	if tab == "actions":
 		var action := _action_def(_selected_action)
 		_start_btn.text = "START %s" % str(action.get("name", "")).to_upper()
@@ -346,11 +384,18 @@ func _refresh_chrome() -> void:
 	for t in _tab_btns.keys():
 		var b2: Button = _tab_btns[t]
 		if t == tab:
-			_style_btn(b2, Color("#2b3742"), GOLD, GOLD, 2)
+			_style_btn(b2, Color("#2b3742"), GOLD, GOLD, 2, 10, 3)
 		else:
-			_style_btn(b2, PANEL2, LINE, MUTED, 2)
+			_style_btn(b2, PANEL2, LINE, MUTED, 2, 10, 3)
 	_toast_lbl.text = _toast
 	_toast_lbl.add_theme_color_override("font_color", GREEN if _toast_good else RED)
+	if Sim.policy_is_on(state):
+		var total: int = Sim.data()["rules"].get("rules", []).size()
+		_auto_btn.text = "AUTOMATION ON · %d of %d rules · tap to edit" % [Sim.active_rule_count(state), total]
+		_style_btn(_auto_btn, Color("#3a2f14"), GOLD, GOLD, 2)
+	else:
+		_auto_btn.text = "AUTOMATION OFF · tap to set rules"
+		_style_btn(_auto_btn, PANEL2, LINE, MUTED, 2)
 
 func _set_toast(text: String, good: bool = true) -> void:
 	_toast = text
@@ -820,6 +865,12 @@ func _build_paper() -> void:
 			_content.add_child(_section("Family notices"))
 			for n in report["notices"]:
 				_content.add_child(_wrap("· %s" % str(n), 19, TEXT))
+		_content.add_child(_section("Automation"))
+		var auto_lines: Array = report.get("automation", [])
+		if auto_lines.is_empty():
+			_content.add_child(_wrap("No automatic orders this week.", 19, MUTED))
+		for a in auto_lines:
+			_content.add_child(_wrap("· %s" % str(a), 19, GOLD))
 	_content.add_child(_section("Saves"))
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
@@ -857,6 +908,122 @@ func _on_load() -> void:
 		if state["pending_event"] != null:
 			_open_event()
 		_set_toast("Game loaded (week %d)." % int(state["week"]), true)
+		_check_result()
+	refresh()
+
+# ---------------------------------------------------------------------------
+# Rules tab (automation policy)
+# ---------------------------------------------------------------------------
+
+func _rule_label(field: Dictionary, value: Variant) -> String:
+	var fmt := str(field.get("fmt", "number"))
+	if fmt == "percent":
+		return "%d%%" % int(round(float(value) * 100.0))
+	if fmt == "money":
+		return "$%d" % int(round(float(value)))
+	return str(int(round(float(value))))
+
+func _build_rules() -> void:
+	var policy_on := Sim.policy_is_on(state)
+	var master := _btn("AUTOMATION: %s" % ("ON (tap to turn off)" if policy_on else "OFF (tap to turn on)"), 21, 62)
+	if policy_on:
+		_style_btn(master, Color("#3a2f14"), GOLD, GOLD, 2)
+	else:
+		_style_btn(master, PANEL2, LINE, MUTED, 2)
+	master.pressed.connect(_on_toggle_automation)
+	_content.add_child(master)
+	_content.add_child(_wrap("Each week the family follows these rules by itself. Turn a rule off or change its limits at any time. Every automatic order is listed on the Paper tab, so you can step in when you want.", 17, MUTED))
+	for def in Sim.data()["rules"].get("rules", []):
+		var rid: String = str(def["id"])
+		var on := Sim.rule_is_on(state, def)
+		var panel := _panel(GOLD if on and policy_on else LINE, 2 if on and policy_on else 1)
+		_content.add_child(panel)
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 8)
+		panel.add_child(box)
+		var head := HBoxContainer.new()
+		head.add_theme_constant_override("separation", 8)
+		box.add_child(head)
+		var title := _lbl(str(def.get("name", rid)), 23, TEXT)
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		head.add_child(title)
+		var toggle := _btn("ON" if on else "OFF", 20, 54)
+		toggle.custom_minimum_size = Vector2(92, 54)
+		toggle.size_flags_horizontal = Control.SIZE_SHRINK_END
+		if on:
+			_style_btn(toggle, Color("#3a2f14"), GOLD, GOLD, 2)
+		else:
+			_style_btn(toggle, PANEL2, LINE, MUTED, 2)
+		toggle.pressed.connect(_on_toggle_rule.bind(rid))
+		head.add_child(toggle)
+		box.add_child(_wrap(str(def.get("desc", "")), 17, MUTED))
+		for field in def.get("fields", []):
+			var key: String = str(field["key"])
+			var value: Variant = Sim.rule_value(state, def, key)
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 8)
+			box.add_child(row)
+			var fl := _lbl(str(field.get("label", key)), 19, TEXT)
+			fl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			row.add_child(fl)
+			var minus := _btn("−", 26, 54)
+			minus.custom_minimum_size = Vector2(54, 54)
+			minus.size_flags_horizontal = Control.SIZE_SHRINK_END
+			minus.disabled = not on or not policy_on
+			minus.pressed.connect(_on_step_rule.bind(rid, key, -1.0))
+			row.add_child(minus)
+			var val_lbl := _lbl(_rule_label(field, value), 21, GOLD if on else MUTED, HORIZONTAL_ALIGNMENT_CENTER)
+			val_lbl.custom_minimum_size = Vector2(84, 0)
+			val_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			row.add_child(val_lbl)
+			var plus := _btn("+", 26, 54)
+			plus.custom_minimum_size = Vector2(54, 54)
+			plus.size_flags_horizontal = Control.SIZE_SHRINK_END
+			plus.disabled = not on or not policy_on
+			plus.pressed.connect(_on_step_rule.bind(rid, key, 1.0))
+			row.add_child(plus)
+
+func _on_toggle_automation() -> void:
+	state["policy"]["enabled"] = not Sim.policy_is_on(state)
+	_set_toast("Automation %s." % ("on" if Sim.policy_is_on(state) else "off"), true)
+	refresh()
+
+func _on_toggle_rule(rid: String) -> void:
+	var def := _rule_def(rid)
+	if def.is_empty():
+		return
+	Sim.ensure_policy(state)
+	state["policy"]["rules"][rid]["enabled"] = not Sim.rule_is_on(state, def)
+	_set_toast("%s rule %s." % [str(def.get("name", rid)), "on" if Sim.rule_is_on(state, def) else "off"], true)
+	refresh()
+
+func _rule_def(rid: String) -> Dictionary:
+	for def in Sim.data()["rules"].get("rules", []):
+		if str(def["id"]) == rid:
+			return def
+	return {}
+
+func _on_step_rule(rid: String, key: String, direction: float) -> void:
+	var def := _rule_def(rid)
+	if def.is_empty():
+		return
+	var field := {}
+	for f in def.get("fields", []):
+		if str(f["key"]) == key:
+			field = f
+			break
+	if field.is_empty():
+		return
+	Sim.ensure_policy(state)
+	var cur := float(Sim.rule_value(state, def, key))
+	var step := float(field.get("step", 1))
+	var nxt := clampf(cur + step * direction, float(field.get("min", 0)), float(field.get("max", 99999)))
+	# Keep whole numbers clean (JSON turns ints into floats on load).
+	if step >= 1.0:
+		nxt = float(int(round(nxt)))
+	else:
+		nxt = snappedf(nxt, 0.01)
+	state["policy"]["rules"][rid][key] = nxt
 	refresh()
 
 # ---------------------------------------------------------------------------
@@ -899,4 +1066,64 @@ func _on_event_choice(index: int) -> void:
 	if speed == 0 and _speed_before_event != 0:
 		speed = _speed_before_event
 		_timer = 0.0
+	if Sim.game_result(state) != Sim.RESULT_PLAYING:
+		_check_result()
+	refresh()
+
+# ---------------------------------------------------------------------------
+# Win / lose screen
+# ---------------------------------------------------------------------------
+
+func _check_result() -> void:
+	var result := Sim.game_result(state)
+	if result == Sim.RESULT_PLAYING:
+		_result_shown = ""
+		_result_overlay.visible = false
+		return
+	if _result_overlay.visible and _result_shown == result:
+		return
+	_result_shown = result
+	speed = 0
+	_timer = 0.0
+	_build_result(result)
+	_result_overlay.visible = true
+	_refresh_chrome()
+
+func _build_result(result: String) -> void:
+	_clear(_result_box)
+	var win := result == Sim.RESULT_WIN
+	var title_str := "THE CITY IS YOURS" if win else "THE FAMILY IS FINISHED"
+	var color := GOLD if win else RED
+	_result_box.add_child(_lbl("WEEK %d" % int(state["week"]), 17, MUTED))
+	_result_box.add_child(_lbl(title_str, 32, color))
+	var line := ColorRect.new()
+	line.color = LINE
+	line.custom_minimum_size = Vector2(0, 2)
+	_result_box.add_child(line)
+	if win:
+		_result_box.add_child(_wrap("%s holds all %d districts of Port Vellich. Every racket in the city pays your family." % [Sim.family_name("player"), int(state["districts"].size())], 21, TEXT))
+	else:
+		_result_box.add_child(_wrap("The money is gone and the whole crew is in jail. The Vaskos take what is left.", 21, TEXT))
+	_result_box.add_child(_lbl("Family funds: %s" % _money_text(int(state["money"]["player"])), 19, MUTED))
+	var new_btn := _btn("NEW GAME", 23, 64)
+	_style_btn(new_btn, GOLD, GOLD, Color("#15100a"), 2)
+	new_btn.pressed.connect(_on_new_game)
+	_result_box.add_child(new_btn)
+
+func _on_new_game() -> void:
+	_result_overlay.visible = false
+	_result_shown = ""
+	_overlay.visible = false
+	_overlay_event_id = ""
+	_crew.clear()
+	_speed_before_event = 0
+	state = Sim.new_game(int(Time.get_unix_time_from_system()) % 100000 + 1)
+	speed = 0
+	_timer = 0.0
+	tab = "city"
+	_selected_district = "old_harbor"
+	_selected_action = "protection"
+	_sheet_id = "c_mara"
+	_toast = ""
+	_scroll.scroll_vertical = 0
 	refresh()

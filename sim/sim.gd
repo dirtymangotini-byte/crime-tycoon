@@ -7,7 +7,7 @@ extends RefCounted
 const DATA_DIR := "res://data/"
 const LAYERS := ["city", "state", "national"]
 const SKILLS := ["muscle", "brains", "charm", "nerve"]
-const VERSION := "0.1.0"
+const VERSION := "0.2.0"
 
 static var _data_cache: Dictionary = {}
 
@@ -19,7 +19,7 @@ static func data() -> Dictionary:
 	if not _data_cache.is_empty():
 		return _data_cache
 	var d := {}
-	for key in ["city", "characters", "jobs", "traits", "events"]:
+	for key in ["city", "characters", "jobs", "traits", "events", "rules"]:
 		var txt := FileAccess.get_file_as_string(DATA_DIR + key + ".json")
 		var parsed: Variant = JSON.parse_string(txt)
 		if typeof(parsed) != TYPE_DICTIONARY:
@@ -115,6 +115,7 @@ static func new_game(seed_value: int = 7) -> Dictionary:
 		"jobs": [],
 		"pending_event": null,
 		"last_report": {},
+		"policy": default_policy(),
 		"flags": {"events_seen": [], "event_week": -99, "last_avg_price": {}},
 	}
 
@@ -137,6 +138,41 @@ static func is_available(state: Dictionary, cid: String) -> bool:
 	if ch["faction"] != "player":
 		return false
 	return ch["status"] == "free" and not busy_ids(state).has(cid)
+
+# ---------------------------------------------------------------------------
+# Win / lose
+# ---------------------------------------------------------------------------
+
+const RESULT_PLAYING := "playing"
+const RESULT_WIN := "win"
+const RESULT_LOSE := "lose"
+
+static func districts_held(state: Dictionary, faction: String = "player") -> int:
+	var n := 0
+	for did in state["districts"].keys():
+		if str(state["districts"][did]["control"]) == faction:
+			n += 1
+	return n
+
+static func crew_left(state: Dictionary) -> int:
+	## Player characters that are not in jail. Injured crew will come back, so
+	## only jail takes a character out of the family for good (in v0.2).
+	var n := 0
+	for cid in state["characters"].keys():
+		var ch: Dictionary = state["characters"][cid]
+		if ch["faction"] == "player" and ch["status"] != "jailed":
+			n += 1
+	return n
+
+static func game_result(state: Dictionary) -> String:
+	## Win when the family holds every district. Lose when the family has no
+	## money and no crew left. Otherwise the game is still running.
+	var total: int = state["districts"].size()
+	if total > 0 and districts_held(state, "player") >= total:
+		return RESULT_WIN
+	if int(state["money"]["player"]) <= 0 and crew_left(state) == 0:
+		return RESULT_LOSE
+	return RESULT_PLAYING
 
 static func status_of(state: Dictionary, cid: String) -> String:
 	var ch: Dictionary = state["characters"][cid]
@@ -365,6 +401,7 @@ static func tick(state: Dictionary) -> Dictionary:
 		"rival": [],
 		"notices": [],
 		"market": [],
+		"automation": [],
 	}
 	var before_money := int(state["money"]["player"])
 	_resolve_jobs(state, rng, report)
@@ -374,9 +411,11 @@ static func tick(state: Dictionary) -> Dictionary:
 	_update_characters(state, report)
 	_rival_turn(state, rng, report)
 	_roll_event(state, rng)
+	apply_policy(state, report)
 	report["money_delta"] = int(state["money"]["player"]) - before_money
 	report["money"] = int(state["money"]["player"])
 	report["heat"] = _heat_summary(state)
+	report["result"] = game_result(state)
 	state["last_report"] = report
 	state["week"] = int(state["week"]) + 1
 	return report
@@ -697,6 +736,238 @@ static func _roll_event(state: Dictionary, rng: RandomNumberGenerator) -> void:
 	state["flags"]["events_seen"].append(chosen["id"])
 
 # ---------------------------------------------------------------------------
+# Rule-based automation (policy)
+# ---------------------------------------------------------------------------
+
+static func default_policy() -> Dictionary:
+	## Start with every default rule from data/rules.json switched on.
+	var rules := {}
+	for def in data()["rules"].get("rules", []):
+		var rid: String = str(def["id"])
+		var vals := {"enabled": bool(def.get("enabled", true))}
+		for f in def.get("fields", []):
+			var key: String = str(f["key"])
+			vals[key] = def.get(key, 0)
+		rules[rid] = vals
+	return {"enabled": true, "rules": rules}
+
+static func ensure_policy(state: Dictionary) -> void:
+	## Add the policy block to old saves and fill in any new rules or fields.
+	if not state.has("policy") or typeof(state["policy"]) != TYPE_DICTIONARY:
+		state["policy"] = default_policy()
+		return
+	var policy: Dictionary = state["policy"]
+	if not policy.has("enabled"):
+		policy["enabled"] = true
+	if not policy.has("rules") or typeof(policy["rules"]) != TYPE_DICTIONARY:
+		policy["rules"] = {}
+	var defaults := default_policy()
+	for rid in defaults["rules"].keys():
+		if not policy["rules"].has(rid) or typeof(policy["rules"][rid]) != TYPE_DICTIONARY:
+			policy["rules"][rid] = defaults["rules"][rid]
+		else:
+			for k in defaults["rules"][rid].keys():
+				if not policy["rules"][rid].has(k):
+					policy["rules"][rid][k] = defaults["rules"][rid][k]
+
+static func rule_value(state: Dictionary, def: Dictionary, key: String) -> Variant:
+	var rid: String = str(def["id"])
+	var vals: Dictionary = state.get("policy", {}).get("rules", {}).get(rid, {})
+	if vals.has(key):
+		return vals[key]
+	return def.get(key, 0)
+
+static func rule_is_on(state: Dictionary, def: Dictionary) -> bool:
+	var rid: String = str(def["id"])
+	var vals: Dictionary = state.get("policy", {}).get("rules", {}).get(rid, {})
+	return bool(vals.get("enabled", def.get("enabled", true)))
+
+static func policy_is_on(state: Dictionary) -> bool:
+	return bool(state.get("policy", {}).get("enabled", true))
+
+static func active_rule_count(state: Dictionary) -> int:
+	## Number of rules switched on (0 when the whole automation is off).
+	if not policy_is_on(state):
+		return 0
+	var n := 0
+	for def in data()["rules"].get("rules", []):
+		if rule_is_on(state, def):
+			n += 1
+	return n
+
+static func _first_name(state: Dictionary, cid: String) -> String:
+	return str(state["characters"][cid]["name"]).split(" ")[0]
+
+static func _names_short(state: Dictionary, ids: Array) -> String:
+	var names := []
+	for cid in ids:
+		names.append(_first_name(state, cid))
+	if names.size() <= 1:
+		return "".join(names)
+	return ", ".join(names.slice(0, names.size() - 1)) + " and " + names[names.size() - 1]
+
+static func _policy_free(state: Dictionary, used: Array) -> Array:
+	## Player characters that can still be given an order this week.
+	var out := []
+	var busy := busy_ids(state)
+	for cid in state["characters"].keys():
+		var ch: Dictionary = state["characters"][cid]
+		if ch["faction"] != "player" or ch["status"] != "free":
+			continue
+		if busy.has(cid) or used.has(cid):
+			continue
+		out.append(cid)
+	return out
+
+static func _policy_best_crew(state: Dictionary, action: Dictionary, free: Array, max_n: int) -> Array:
+	var scored := []
+	for cid in free:
+		scored.append({"id": cid, "power": total_power(action, [cid], state)})
+	scored.sort_custom(func(a, b): return a["power"] > b["power"])
+	var crew := []
+	for i in range(mini(max_n, scored.size())):
+		crew.append(scored[i]["id"])
+	# A weak helper can lower the odds, so drop any that do not help.
+	while crew.size() > 1 and job_chance(state, action, crew) < job_chance(state, action, [crew[0]]):
+		crew.pop_back()
+	return crew
+
+static func _policy_open_district(state: Dictionary) -> String:
+	## Coolest district that no family holds. Ties go to the richer racket.
+	var best := ""
+	var best_heat := 999.0
+	var best_racket := -1
+	for did in state["districts"].keys():
+		var dd: Dictionary = state["districts"][did]
+		if str(dd["control"]) != "":
+			continue
+		var lvl := heat_level(dd)
+		var racket := int(racket_income(state, did))
+		if lvl < best_heat or (lvl == best_heat and racket > best_racket):
+			best = did
+			best_heat = lvl
+			best_racket = racket
+	return best
+
+static func apply_policy(state: Dictionary, report: Dictionary) -> void:
+	## Run the player's rules for the coming week. Each rule acts only when its
+	## condition is met and writes one short line into report["automation"].
+	if not report.has("automation"):
+		report["automation"] = []
+	if game_result(state) != RESULT_PLAYING:
+		return
+	if not policy_is_on(state):
+		return
+	ensure_policy(state)
+	var d := data()
+	var defs: Array = d["rules"].get("rules", [])
+	var used := []
+	# Hold cash is a guard, so read it before any rule that can spend.
+	var held_cash := false
+	var hold_floor := 0
+	var hold_name := "Hold cash"
+	for def in defs:
+		if str(def.get("kind", "")) == "hold_cash" and rule_is_on(state, def):
+			hold_floor = int(rule_value(state, def, "floor"))
+			held_cash = int(state["money"]["player"]) < hold_floor
+			hold_name = str(def.get("name", "Hold cash"))
+	var hold_blocked := false
+	for def in defs:
+		if not rule_is_on(state, def):
+			continue
+		var kind: String = str(def.get("kind", ""))
+		var rname: String = str(def.get("name", def["id"]))
+		match kind:
+			"lie_low":
+				var threshold := float(rule_value(state, def, "heat_threshold"))
+				var did := hottest_district(state, "player")
+				if did == "":
+					continue
+				var lvl := heat_level(state["districts"][did])
+				if lvl < threshold:
+					continue
+				var free := _policy_free(state, used)
+				if free.is_empty():
+					continue
+				var cid: String = str(free[0])
+				var res := start_action(state, "lie_low", did, [cid])
+				if not res["ok"]:
+					continue
+				used.append(cid)
+				report["automation"].append("Rule: %s. Heat in %s is %d, so %s rested." % [rname, district_name(did), int(round(lvl)), _first_name(state, cid)])
+			"expand":
+				var min_money := int(rule_value(state, def, "min_money"))
+				if held_cash:
+					if int(state["money"]["player"]) >= min_money:
+						hold_blocked = true
+					continue
+				if int(state["money"]["player"]) < min_money:
+					continue
+				var target := _policy_open_district(state)
+				if target == "":
+					continue
+				var action_id := str(def.get("job", "expand"))
+				if not d["jobs_by_id"].has(action_id):
+					continue
+				var action: Dictionary = d["jobs_by_id"][action_id]
+				var free2 := _policy_free(state, used)
+				if free2.is_empty():
+					continue
+				var crew := _policy_best_crew(state, action, free2, 2)
+				var res2 := start_action(state, action_id, target, crew)
+				if not res2["ok"]:
+					continue
+				used.append_array(crew)
+				report["automation"].append("Rule: %s. Funds are $%d, above $%d, so %s moved on %s." % [rname, int(state["money"]["player"]), min_money, _names_short(state, crew), district_name(target)])
+			"job":
+				var min_payout := float(rule_value(state, def, "min_payout"))
+				var min_chance := float(rule_value(state, def, "min_chance"))
+				while true:
+					var free3 := _policy_free(state, used)
+					if free3.is_empty():
+						break
+					var cid2: String = str(free3[0])
+					used.append(cid2)
+					var best := {}
+					var best_score := 0.0
+					for jdef in d["jobs"]["jobs"]:
+						if jdef.get("auto", true) == false:
+							continue
+						var job_id: String = str(jdef["id"])
+						var cost := int(jdef.get("cost", 0))
+						if cost > int(state["money"]["player"]):
+							continue
+						for did2 in state["districts"].keys():
+							var dd: Dictionary = state["districts"][did2]
+							# Leave taking a district from the Vaskos to the player.
+							if jdef.get("claim", false) and dd["control"] == "rival":
+								continue
+							var chance := job_chance(state, jdef, [cid2])
+							if chance < min_chance:
+								continue
+							var take := int(payout_preview(state, jdef, did2))
+							var expected := float(take) * chance
+							if expected < min_payout:
+								continue
+							if cost > 0 and held_cash:
+								hold_blocked = true
+								continue
+							if expected > best_score:
+								best_score = expected
+								best = {"job": job_id, "district": did2, "chance": chance, "take": take}
+					if best.is_empty():
+						continue
+					var res3 := start_action(state, str(best["job"]), str(best["district"]), [cid2])
+					if not res3["ok"]:
+						continue
+					var jaction: Dictionary = d["jobs_by_id"][best["job"]]
+					report["automation"].append("Rule: %s. %s took a %s in %s: %d%% chance of $%d." % [rname, _first_name(state, cid2), jaction["name"], district_name(str(best["district"])), int(round(float(best["chance"]) * 100.0)), int(best["take"])])
+			_:
+				pass
+	if hold_blocked:
+		report["automation"].append("Rule: %s. Funds are $%d, below the $%d floor, so the family kept its cash." % [hold_name, int(state["money"]["player"]), hold_floor])
+
+# ---------------------------------------------------------------------------
 # Save / load
 # ---------------------------------------------------------------------------
 
@@ -713,4 +984,5 @@ static func from_json(text: String) -> Dictionary:
 	var st: Dictionary = parsed
 	if not st.has("districts") or not st.has("characters"):
 		return {}
+	ensure_policy(st)
 	return st

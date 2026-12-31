@@ -66,6 +66,7 @@
       "heat": 14,
       "risk": 0.16,
       "claim": true,
+      "auto": false,
       "tags": ["territory"],
       "desc": "Move in on a district you do not hold. Costs $750 up front. A success makes the district yours; its rackets pay you every week."
     }
