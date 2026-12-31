@@ -1,0 +1,31 @@
+Godot Engine v4.5.1.stable.official.f62fdbde1 - https://godotengine.org
+
+Crime Tycoon 0.1.0 - simulation tests
+----------------------------------------
+  PASS  data files load: 8 districts, 6 player + 4 rival characters
+  PASS  all names and places are invented
+  PASS  new game starts with the right world state
+  PASS  tick advances one week and builds a report
+  PASS  player jobs queue, block busy crew, and resolve after their duration
+  PASS  a protected unheld district becomes yours and pays a racket
+  PASS  a winning job pays base payout times the district price factor
+  PASS  a failed job pays nothing and raises heat
+  PASS  heat decays a little each idle week
+  PASS  heat spills up a layer when a threshold is crossed
+  PASS  prices fall when a district is flooded and drift back to base
+  PASS  bribe cools heat and pays on success; rejects empty crew
+  PASS  expand costs money up front, claims on success, and is refused for own districts
+  PASS  lie low cools the hottest district you hold
+  PASS  jail and injury sentences count down and free the character
+  PASS  rival AI acts every tick from the shared action list and the world runs without the player
+  PASS  rival grows: holds more districts over a long idle run
+  PASS  rival pace is fair: an idle player is not swept off the map in ten weeks
+  PASS  simulation is deterministic for a given seed
+  PASS  event cards appear, can be resolved, and unresolved cards fall back to option one
+  PASS  opinion changes from events are clamped to -100..100 and leave a memory
+  PASS  save and load round trip keeps the world intact and playable
+  PASS  long run stays stable: 80 ticks with mixed orders, heat and prices in bounds
+        (average tick: 0.500 ms)
+  PASS  a tick is fast (well under 100 ms per tick)
+----------------------------------------
+Results: 24 passed, 0 failed, 24 total
