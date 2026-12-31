@@ -1,0 +1,97 @@
+{
+  "events": [
+    {
+      "id": "nephew_job",
+      "title": "A Nephew Wants a Crew",
+      "text": "Oskar Lune, your sister's boy, walks into the back room of the cafe. He wants to run a crew of his own. He has more nerve than sense, and he is family.",
+      "weight": 3,
+      "min_week": 2,
+      "choices": [
+        {
+          "label": "Give him seed money ($300)",
+          "effects": {
+            "money": -300,
+            "opinion": {"character": "c_oskar", "delta": 15},
+            "memory": "The boss backed my first crew."
+          }
+        },
+        {
+          "label": "Tell him to earn it first",
+          "effects": {
+            "opinion": {"character": "c_oskar", "delta": -10},
+            "memory": "The boss turned me down at the table."
+          }
+        }
+      ]
+    },
+    {
+      "id": "captain_raise",
+      "title": "The Captain Wants a Raise",
+      "text": "Captain Halden of the city police sends word through the usual waiter. His price for looking the other way has gone up. He wants $600, and he wants it this week.",
+      "weight": 3,
+      "min_week": 3,
+      "choices": [
+        {
+          "label": "Pay him $600",
+          "effects": {
+            "money": -600,
+            "heat_all": {"city": -8, "state": -3, "national": -1}
+          }
+        },
+        {
+          "label": "Refuse and call his bluff",
+          "effects": {
+            "heat_hot": {"city": 9}
+          }
+        }
+      ]
+    },
+    {
+      "id": "ledger_photos",
+      "title": "A Reporter Has Photos",
+      "text": "A reporter from the Vellich Ledger says she has photos of your people at the docks. She is open to a quiet arrangement, and she is expensive.",
+      "weight": 2,
+      "min_week": 4,
+      "choices": [
+        {
+          "label": "Buy the photos ($700)",
+          "effects": {
+            "money": -700,
+            "heat_hot": {"city": -3}
+          }
+        },
+        {
+          "label": "Let her print them",
+          "effects": {
+            "heat_hot": {"city": 10, "state": 3},
+            "heat_all": {"national": 2}
+          }
+        }
+      ]
+    },
+    {
+      "id": "rival_truce",
+      "title": "An Olive Branch From the Vaskos",
+      "text": "Yuri Vasko proposes a truce for one season. The Vaskos will keep their guns quiet and share a little tribute if your family does the same.",
+      "weight": 2,
+      "min_week": 5,
+      "choices": [
+        {
+          "label": "Accept the truce",
+          "effects": {
+            "money": 800,
+            "rival_money": 500,
+            "heat_own": {"city": -6, "state": -2}
+          }
+        },
+        {
+          "label": "Refuse. The Vaskos are prey.",
+          "effects": {
+            "rival_money": 0,
+            "heat_own": {"city": 3}
+          }
+        }
+      ]
+    }
+  ]
+}

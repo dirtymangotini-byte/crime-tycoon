@@ -1,0 +1,58 @@
+{
+  "families": {
+    "player": {"name": "The Callow Family", "color": "#e8b84b"},
+    "rival": {"name": "The Vasko Family", "color": "#e05555"}
+  },
+  "characters": [
+    {
+      "id": "c_mara", "name": "Mara Callow", "role": "Boss", "faction": "player", "age": 47,
+      "skills": {"muscle": 35, "brains": 72, "charm": 68, "nerve": 60},
+      "traits": ["ruthless", "paranoid"], "opinion": 85, "ambition": 40, "secrets": 1
+    },
+    {
+      "id": "c_dov", "name": "Dov Callow", "role": "Brother, Enforcer", "faction": "player", "age": 42,
+      "skills": {"muscle": 82, "brains": 38, "charm": 44, "nerve": 70},
+      "traits": ["loyal", "reckless"], "opinion": 75, "ambition": 30, "secrets": 1
+    },
+    {
+      "id": "c_ines", "name": "Ines Talbert", "role": "Accountant", "faction": "player", "age": 39,
+      "skills": {"muscle": 22, "brains": 84, "charm": 60, "nerve": 42},
+      "traits": ["greedy", "honourable"], "opinion": 55, "ambition": 45, "secrets": 2
+    },
+    {
+      "id": "c_rook", "name": "Rook Sable", "role": "Fixer", "faction": "player", "age": 33,
+      "skills": {"muscle": 40, "brains": 58, "charm": 86, "nerve": 52},
+      "traits": ["charming", "greedy"], "opinion": 60, "ambition": 50, "secrets": 2
+    },
+    {
+      "id": "c_petra", "name": "Petra Naismith", "role": "Second-Story Thief", "faction": "player", "age": 29,
+      "skills": {"muscle": 48, "brains": 66, "charm": 50, "nerve": 84},
+      "traits": ["reckless", "charming"], "opinion": 65, "ambition": 35, "secrets": 1
+    },
+    {
+      "id": "c_oskar", "name": "Oskar Lune", "role": "Nephew", "faction": "player", "age": 22,
+      "skills": {"muscle": 56, "brains": 34, "charm": 52, "nerve": 64},
+      "traits": ["coward", "loyal"], "opinion": 70, "ambition": 25, "secrets": 1
+    },
+    {
+      "id": "r_yuri", "name": "Yuri Vasko", "role": "Boss", "faction": "rival", "age": 54,
+      "skills": {"muscle": 66, "brains": 70, "charm": 50, "nerve": 74},
+      "traits": ["ruthless", "paranoid"], "opinion": -60, "ambition": 70, "secrets": 2
+    },
+    {
+      "id": "r_nadia", "name": "Nadia Vasko", "role": "Lieutenant", "faction": "rival", "age": 41,
+      "skills": {"muscle": 50, "brains": 74, "charm": 78, "nerve": 60},
+      "traits": ["charming", "greedy"], "opinion": -40, "ambition": 60, "secrets": 2
+    },
+    {
+      "id": "r_bram", "name": "Bram Kestrel", "role": "Enforcer", "faction": "rival", "age": 37,
+      "skills": {"muscle": 86, "brains": 30, "charm": 36, "nerve": 68},
+      "traits": ["reckless", "ruthless"], "opinion": -50, "ambition": 35, "secrets": 1
+    },
+    {
+      "id": "r_tobias", "name": "Tobias Vasko", "role": "Nephew", "faction": "rival", "age": 25,
+      "skills": {"muscle": 44, "brains": 56, "charm": 62, "nerve": 70},
+      "traits": ["coward", "greedy"], "opinion": -30, "ambition": 40, "secrets": 1
+    }
+  ]
+}
