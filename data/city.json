@@ -1,0 +1,68 @@
+{
+  "city_name": "Port Vellich",
+  "newspaper": "The Vellich Ledger",
+  "products": ["protection", "loot", "favor"],
+  "product_names": {
+    "protection": "Protection fees",
+    "loot": "Stolen goods",
+    "favor": "Political favors"
+  },
+  "districts": [
+    {
+      "id": "old_harbor",
+      "name": "Old Harbor",
+      "x": 0, "y": 0,
+      "racket": 140,
+      "base_prices": {"protection": 108, "loot": 96, "favor": 92}
+    },
+    {
+      "id": "ember_row",
+      "name": "Ember Row",
+      "x": 1, "y": 0,
+      "racket": 105,
+      "base_prices": {"protection": 98, "loot": 104, "favor": 90}
+    },
+    {
+      "id": "galewick",
+      "name": "Galewick",
+      "x": 0, "y": 1,
+      "racket": 125,
+      "base_prices": {"protection": 104, "loot": 100, "favor": 106}
+    },
+    {
+      "id": "saint_orra",
+      "name": "Saint Orra",
+      "x": 1, "y": 1,
+      "racket": 155,
+      "base_prices": {"protection": 118, "loot": 92, "favor": 124}
+    },
+    {
+      "id": "hollowgate",
+      "name": "Hollowgate",
+      "x": 0, "y": 2,
+      "racket": 95,
+      "base_prices": {"protection": 92, "loot": 88, "favor": 94}
+    },
+    {
+      "id": "copperfields",
+      "name": "Copperfields",
+      "x": 1, "y": 2,
+      "racket": 160,
+      "base_prices": {"protection": 116, "loot": 112, "favor": 108}
+    },
+    {
+      "id": "north_quay",
+      "name": "North Quay",
+      "x": 0, "y": 3,
+      "racket": 120,
+      "base_prices": {"protection": 102, "loot": 118, "favor": 96}
+    },
+    {
+      "id": "little_marrow",
+      "name": "Little Marrow",
+      "x": 1, "y": 3,
+      "racket": 100,
+      "base_prices": {"protection": 96, "loot": 102, "favor": 100}
+    }
+  ]
+}

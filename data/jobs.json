@@ -1,0 +1,83 @@
+{
+  "jobs": [
+    {
+      "id": "protection",
+      "name": "Protection Racket",
+      "family": "Rackets",
+      "short": "Rackets",
+      "product": "protection",
+      "duration": 2,
+      "required": {"muscle": 0.5, "charm": 0.3, "brains": 0.2},
+      "difficulty": 42,
+      "base_payout": 900,
+      "heat": 12,
+      "risk": 0.10,
+      "supply": 1.6,
+      "claim": true,
+      "tags": ["racket", "street"],
+      "desc": "Shake down the shops on a street. Steady money. A success also puts an unheld district under your control."
+    },
+    {
+      "id": "burglary",
+      "name": "Burglary",
+      "family": "Theft",
+      "short": "Theft",
+      "product": "loot",
+      "duration": 1,
+      "required": {"nerve": 0.45, "brains": 0.35, "muscle": 0.2},
+      "difficulty": 50,
+      "base_payout": 1700,
+      "heat": 20,
+      "risk": 0.22,
+      "supply": 2.0,
+      "claim": false,
+      "tags": ["theft", "stealth"],
+      "desc": "Hit a warehouse or a rich house. Fast, big money, loud. Flood the district with loot and the price falls."
+    },
+    {
+      "id": "bribe",
+      "name": "Bribe",
+      "family": "Political",
+      "short": "Political",
+      "product": "favor",
+      "duration": 2,
+      "required": {"charm": 0.5, "brains": 0.3, "nerve": 0.2},
+      "difficulty": 44,
+      "base_payout": 1000,
+      "heat": 3,
+      "risk": 0.10,
+      "supply": 1.2,
+      "claim": false,
+      "heat_relief": {"city": 16, "state": 6, "national": 3},
+      "tags": ["political"],
+      "desc": "Put a councilman or a captain on the payroll. Sells your favors and cools the police in that district."
+    },
+    {
+      "id": "expand",
+      "name": "Expand",
+      "family": "Territory",
+      "short": "Territory",
+      "product": null,
+      "duration": 1,
+      "required": {"muscle": 0.5, "charm": 0.5},
+      "difficulty": 50,
+      "base_payout": 0,
+      "cost": 750,
+      "heat": 14,
+      "risk": 0.16,
+      "claim": true,
+      "tags": ["territory"],
+      "desc": "Move in on a district you do not hold. Costs $750 up front. A success makes the district yours; its rackets pay you every week."
+    }
+  ],
+  "instant": [
+    {
+      "id": "lie_low",
+      "name": "Lie Low",
+      "family": "Rest",
+      "short": "Rest",
+      "heat_relief": 10,
+      "desc": "Keep the crew off the street for a week. Cools heat in the hottest district you hold. Each resting member adds a little more."
+    }
+  ]
+}
