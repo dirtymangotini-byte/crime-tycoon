@@ -1,0 +1,11 @@
+# Godot
+.godot/
+build/
+*.import
+# Never commit engine binaries or export templates
+godot/
+*.tpz
+Godot_v*
+
+# Playtest screenshots (shared in the chat report, not part of the repo)
+docs/screenshots/
