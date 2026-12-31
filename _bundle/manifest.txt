@@ -1,3 +1,0 @@
-Crime Tycoon source bundle
-Files: sim/sim.gd, ui/main.gd, tests/run_tests.gd, tools/ui_probe.gd, docs/design.md
-Chunks: bundle.b64.00 to bundle.b64.09 (sha256 in hashes.txt)
